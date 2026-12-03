@@ -1,10 +1,3 @@
-diff --git a/dae/Makefile b/dae/Makefile
-index d54d521..0d9fbc8 100644
---- a/dae/Makefile
-+++ b/dae/Makefile
-@@ -35 +35 @@ GO_PKG:=github.com/daeuniverse/dae
--GO_PKG_EXCLUDES:=control/kern/tests
-+GO_PKG_BUILD_PKG:=$(GO_PKG)
 diff --git a/dae/files/dae.init b/dae/files/dae.init
 index 394897e..1557dff 100644
 --- a/dae/files/dae.init
@@ -19,12 +12,6 @@ index 394897e..1557dff 100644
 +		return 1
 +	fi
 +
-diff --git a/daed/Makefile b/daed/Makefile
-index 6046442..b0c6ea9 100644
---- a/daed/Makefile
-+++ b/daed/Makefile
-@@ -34,0 +35 @@ GO_PKG:=github.com/daeuniverse/dae-wing
-+GO_PKG_BUILD_PKG:=$(GO_PKG)
 diff --git a/daed/files/daed.init b/daed/files/daed.init
 index 9277774..8e16fc2 100644
 --- a/daed/files/daed.init
