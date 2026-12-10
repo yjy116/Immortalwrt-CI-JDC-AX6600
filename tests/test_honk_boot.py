@@ -13,6 +13,18 @@ def shell(code):
 
 
 class HonkBootTests(unittest.TestCase):
+    def test_runtime_toggle_does_not_change_boot_preference(self):
+        path = SOURCE / "luci-app-honk/root/usr/libexec/rpcd/honk"
+        text = path.read_text(encoding="utf-8")
+        function = re.search(r"^set_enabled\(\) \{\n.*?^\}", text, re.M | re.S).group(0)
+        function = function.replace("/etc/init.d/honk", "service_honk")
+        io = 'uci() { echo "$*"; }; service_honk() { exit 9; };\n'
+        for enabled in (0, 1):
+            result = shell(io + function + f"\nset_enabled {enabled}\n")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout.splitlines(),
+                             [f"set honk.main.enabled={enabled}", "commit honk"])
+
     def test_first_boot_preserves_preference_without_starting_service(self):
         text = (SOURCE / "honk/files/90-honk-boot").read_text(encoding="utf-8")
         # Replace only router I/O, executing the complete defaults script.

@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import re
 
+from honk_boot_flows import CONTROL_EDITS, INSTALL_EDITS, RPC_EDITS, preserve_boot_policy
 from honk_rpc import RPC_PATH, register_boot_method, unique_object
 from proxy_metadata import require
 
@@ -97,17 +98,23 @@ def install_view(source):
 def apply_boot_policy(source):
     defaults = Path("honk/files/90-honk-boot")
     init = Path("honk/files/honk.init")
+    config = Path("honk/files/honk.config")
+    recipe = Path("honk/Makefile")
 
     def read(path):
         return (source / path).read_text(encoding="utf-8")
 
     updates = {
-        Path("honk/files/control.sh"): adapt_control(read("honk/files/control.sh")),
+        Path("honk/files/control.sh"): preserve_boot_policy(
+            adapt_control(read("honk/files/control.sh")), CONTROL_EDITS),
         defaults: replace_one(read(defaults), r"^/etc/init\.d/honk enable$", DEFAULTS,
                               "first-boot registration"),
         init: replace_one(read(init), r"^(boot\(\) \{)$", r"\1\n" + BOOT_GUARD,
                          "init boot() entry point"),
-        RPC_PATH: adapt_rpc(read(RPC_PATH)),
+        config: replace_one(read(config), r"^([ \t]*option[ \t]+boot_enabled[ \t]+)'[01]'$",
+                            r"\g<1>'0'", "packaged boot preference"),
+        recipe: preserve_boot_policy(read(recipe), INSTALL_EDITS),
+        RPC_PATH: adapt_rpc(preserve_boot_policy(read(RPC_PATH), RPC_EDITS)),
         MENU: adapt_menu(read(MENU)),
         ACL: adapt_acl(read(ACL)),
         BOOT_VIEW: install_view(source),

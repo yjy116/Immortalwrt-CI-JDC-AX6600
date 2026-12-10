@@ -27,6 +27,8 @@ PKG_SOURCE_URL?=https://github.com/kenzok8/openwrt-honk/releases/download/$(HONK
 PKG_SOURCE:={PINS['DOONA_ARCHIVE']}
 PKG_HASH:={HASH}
 """
+GATED_CORE = CORE_MAKE.replace("PKG_SOURCE:=", "ifneq ($(HONK_ASSET),)\nPKG_SOURCE:=", 1).replace(
+    "PKG_HASH:=$(HONK_HASH)\n", "PKG_HASH:=$(HONK_HASH)\nelse\nPKG_SOURCE_URL:=\nendif\n", 1)
 
 
 class MetadataTests(unittest.TestCase):
@@ -41,6 +43,23 @@ class MetadataTests(unittest.TestCase):
                          (CORE_MAKE.replace(CORE, "d" * 40), UI_MAKE)):
             with self.assertRaises(ValueError):
                 honk_metadata(core, ui, PINS)
+
+    def test_unsupported_architecture_url_clear_keeps_verified_assets(self):
+        expected = honk_metadata(CORE_MAKE, UI_MAKE, PINS)
+        self.assertEqual(honk_metadata(GATED_CORE, UI_MAKE, PINS), expected)
+        indented = GATED_CORE.replace("\nPKG_SOURCE", "\n  PKG_SOURCE")
+        self.assertEqual(honk_metadata(indented, UI_MAKE, PINS), expected)
+
+    def test_unrecognized_url_override_is_not_ignored(self):
+        for core in (
+            GATED_CORE.replace("$(HONK_ASSET),)", "$(ARCH),)"),
+            GATED_CORE.replace("PKG_SOURCE_URL:=\n", "PKG_SOURCE_URL:=https://example.invalid\n"),
+            GATED_CORE.replace("PKG_SOURCE_URL?=$(HONK_SOURCE_URL)/", "PKG_SOURCE_URL?=https://example.invalid"),
+            GATED_CORE + "\n  PKG_SOURCE_URL:=https://example.invalid\n",
+            CORE_MAKE + "\nPKG_SOURCE_URL:=\n",
+        ):
+            with self.subTest(core=core), self.assertRaises(ValueError):
+                honk_metadata(core, UI_MAKE, PINS)
 
     def test_verified_release_tag_keeps_exact_urls_and_hashes(self):
         tag = "source-verified-20261117"

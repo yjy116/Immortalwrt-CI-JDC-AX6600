@@ -13,6 +13,7 @@ CONTROL = "honk/files/control.sh"
 VIEW = "luci-app-honk/htdocs/luci-static/resources/view/honk/"
 MENU = "luci-app-honk/root/usr/share/luci/menu.d/luci-app-honk.json"
 PATHS = (CONTROL, "honk/files/90-honk-boot", "honk/files/honk.init",
+         "honk/files/honk.config", "honk/Makefile",
          "luci-app-honk/root/usr/libexec/rpcd/honk", MENU,
          "luci-app-honk/root/usr/share/rpcd/acl.d/luci-app-honk.json",
          "luci-app-honk/Makefile", VIEW + "overview.js", VIEW + "rpc.js")
@@ -43,7 +44,9 @@ class HonkBootAdapterTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         for name, content in views.items():
             self.assertEqual((self.source / VIEW / name).read_bytes(), content)
-        self.assertEqual(control.read_bytes(), original.replace(
+        previous_settings = original.split(b"\nsettings() {\n", 1)[1].split(b"\n}\n", 1)[0]
+        current_settings = control.read_bytes().split(b"\nsettings() {\n", 1)[1].split(b"\n}\n", 1)[0]
+        self.assertEqual(current_settings, previous_settings.replace(
             b"new_boot_enabled=1 ;; esac\n\tnew_boot_enabled=1\n",
             b"new_boot_enabled=$boot_enabled ;; esac\n", 1))
         updated = json.loads((self.source / MENU).read_bytes())
@@ -51,6 +54,18 @@ class HonkBootAdapterTests(unittest.TestCase):
         self.assertEqual(updated, menu)
         self.assertEqual(local["action"], {"type": "view", "path": "honk/boot-policy"})
         self.assertTrue((self.source / VIEW / "boot-policy.js").is_file())
+
+    def test_initialization_apply_and_install_do_not_force_boot(self):
+        result = self.adapt()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        config = (self.source / "honk/files/honk.config").read_text(encoding="utf-8")
+        self.assertIn("\toption boot_enabled '0'", config.splitlines())
+        for path in (CONTROL, "luci-app-honk/root/usr/libexec/rpcd/honk"):
+            text = (self.source / path).read_text(encoding="utf-8")
+            self.assertNotRegex(text, r"""honk\.main\.boot_enabled=['"]?1""")
+            self.assertNotIn("/etc/init.d/honk enable >/dev/null", text)
+        recipe = (self.source / "honk/Makefile").read_text(encoding="utf-8")
+        self.assertNotIn("/etc/init.d/honk enable >/dev/null", recipe)
 
     def test_prepared_upstream_views_are_untouched(self):
         for path in (VIEW + "overview.js", VIEW + "rpc.js"):

@@ -6,6 +6,13 @@ REPOSITORIES = {
     "honk": "https://github.com/kenzok8/openwrt-honk.git",
 }
 ARCHITECTURES = ("aarch64", "x86_64", "armv7")
+HONK_DOWNLOAD_GATE = re.compile(
+    r"^[ \t]*ifneq[ \t]+\(\$\(HONK_ASSET\),[ \t]*\)[ \t]*\n"
+    r"(?:[ \t]*PKG_(?:SOURCE|SOURCE_URL|HASH)[ \t]*[?:]?=[^\n]*\n){3}"
+    r"[ \t]*else[ \t]*\n"
+    r"(?P<url_clear>[ \t]*PKG_SOURCE_URL[ \t]*:=[ \t]*\n)"
+    r"[ \t]*endif[ \t]*$", re.M,
+)
 
 
 def require(condition, message):
@@ -14,7 +21,7 @@ def require(condition, message):
 
 
 def assignment(text, name):
-    values = re.findall(rf"^{re.escape(name)}([?:+]?=)([^\n]*)$", text, re.M)
+    values = re.findall(rf"^[ \t]*{re.escape(name)}[ \t]*([?:+]?=)([^\n]*)$", text, re.M)
     require(len(values) == 1, f"Expected one {name} assignment, found {len(values)}")
     operator, value = values[0]
     require(operator != "+=", f"Unsupported {name} append assignment")
@@ -66,6 +73,10 @@ def honk_release_asset(expected, remote):
 
 
 def honk_core_assets(text, pins, base):
+    gate = HONK_DOWNLOAD_GATE.search(text)
+    if gate:
+        # The verified assets below are only for architectures with HONK_ASSET.
+        text = text[:gate.start("url_clear")] + text[gate.end("url_clear"):]
     require(assignment(text, "CORE_COMMIT") == pins["CORE_COMMIT"], "Honk core pin mismatch")
     require(assignment(text, "PKG_SOURCE") == "$(HONK_ASSET)", "Unknown Honk archive selector")
     require(assignment(text, "PKG_HASH") == "$(HONK_HASH)", "Unknown Honk hash selector")
