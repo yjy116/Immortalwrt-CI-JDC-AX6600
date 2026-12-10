@@ -89,6 +89,8 @@ Config——自定义配置
 
 USB 打印保留 `luci-app-usb-printer`、`p910nd` 和 `kmod-usb-printer`。上游现在要求显式选择 `printer-support`（打印设备组及热插拔规则），本仓库已补齐；构建会在 `defconfig` 后核验整条依赖，避免驱动及界面被静默取消选择。实际 USB 打印仍需连接打印机验证。
 
+链路聚合：上游 [e33b91d](https://github.com/immortalwrt/packages/commit/e33b91d7d0e47d646b9eabe930bfbfd885ba88ec) 用 netifd 原生 bonding 取代了旧的 `proto-bonding`；两种 UCI 格式不同。为保留已有 `option proto 'bonding'` 配置，本仓库在 `package/bonding` 原样保留上游最后一版 [fd26ec1](https://github.com/immortalwrt/packages/tree/fd26ec1b677fde6edde578f23c6ed202085471e3/net/bonding)，仍选择 `proto-bonding` 和 `kmod-bonding`。固件不自动转换旧的网络配置，新建聚合可使用 netifd 原生设备。不要让两个方案同时管理同一组端口。
+
 ## Honk 与内置 Doona
 
 新增 [kenzok8/openwrt-honk](https://github.com/kenzok8/openwrt-honk) 的 `honk` 和 `luci-app-honk`，保留原有 DAE、DAED、daede 管理界面及其他插件。Doona 静态界面随 `luci-app-honk` 安装到 `/usr/share/doona`，不需要另装 `luci-app-doona`，也不额外启动面板服务。

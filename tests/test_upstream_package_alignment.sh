@@ -39,6 +39,7 @@ for package in luci-app-gecoosac luci-app-mini-diskmanager \
   luci-app-vantage luci-theme-vantage luci-theme-argon luci-theme-aurora \
   luci-app-natmapt natmapt stuntman-client luci-app-netspeedtest \
   luci-app-netwizard luci-app-timecontrol luci-app-netmonitor \
+  proto-bonding kmod-bonding \
   printer-support kmod-usb-printer p910nd luci-app-usb-printer
 do
 	grep -Fq "CONFIG_PACKAGE_${package}=y" "$GENERAL" || {
@@ -46,6 +47,12 @@ do
 		exit 1
 	}
 done
+
+BONDING="$ROOT_DIR/package/bonding"
+grep -Fxq 'PKG_NAME:=proto-bonding' "$BONDING/Makefile"
+grep -Eq 'DEPENDS:=[+]kmod-bonding$' "$BONDING/Makefile"
+grep -Fxq 'add_protocol bonding' "$BONDING/files/lib/netifd/proto/bonding.sh"
+sh -n "$BONDING/files/lib/netifd/proto/bonding.sh"
 
 grep -Fq 'WRT_THEME: vantage' "$ROOT_DIR/.github/workflows/QCA-6.18-VIKINGYFY.yml"
 grep -Fq 'UPDATE_PACKAGE "vantage" "anothaDev/luci-theme-vantage" "main"' "$PACKAGES"

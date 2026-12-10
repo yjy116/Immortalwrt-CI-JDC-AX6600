@@ -5,3 +5,6 @@ tests/*luci_upnp* text eol=lf
 tests/fixtures/luci_upnp/** text eol=lf
 patches/fullcone/*.patch text eol=lf -whitespace
 patches/honk/*.patch text eol=lf -whitespace
+package/bonding/Makefile text eol=lf -whitespace
+package/bonding/COPYING text eol=lf -whitespace
+package/bonding/files/** text eol=lf -whitespace
