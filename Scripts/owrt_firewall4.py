@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Correct one independently reproduced OWRT firewall4 source archive hash."""
+"""Stage the official, verified archive for one ambiguous firewall4 source revision."""
 import argparse
 import hashlib
 import json
@@ -8,9 +8,10 @@ import re
 
 PACKAGE = Path("package/network/config/firewall4/Makefile")
 SOURCE_COMMIT = "3722eadc088c3ab81389596ca9796112b436583a"
-DECLARED_HASH = "a95c6cfe419c7d4e22bda5608aa6e46c67dadc9c7096879702d614cc498759d0"
-VERIFIED_HASH = "9ce4fee1c5f90e5b097216ef49c8ec981adc5911939622d031f555d103a58ba3"
+VERIFIED_HASH = "a95c6cfe419c7d4e22bda5608aa6e46c67dadc9c7096879702d614cc498759d0"
 SOURCE_ARCHIVE = "firewall4-2026.11.08~3722eadc.tar.zst"
+ARCHIVE_PATH = Path(__file__).resolve().parents[1] / "sources/firewall4" / SOURCE_ARCHIVE
+ARCHIVE_URL = f"https://sources.openwrt.org/{SOURCE_ARCHIVE}"
 EXPECTED_RECIPE = {"PKG_NAME": "firewall4", "PKG_SOURCE_PROTO": "git",
                    "PKG_SOURCE_URL": "$(PROJECT_GIT)/project/firewall4.git",
                    "PKG_SOURCE_DATE": "2026-11-08"}
@@ -36,36 +37,45 @@ def verify_recipe(text, root):
         raise ValueError("Review changed firewall4 source repository")
 
 
-def corrected_recipe(text, root):
-    commit = assignment(text, "PKG_SOURCE_VERSION")[1]
-    mirror = assignment(text, "PKG_MIRROR_HASH")
-    if commit != SOURCE_COMMIT:
-        return text, "unmodified"
-    verify_recipe(text, root)
-    if mirror[1] == VERIFIED_HASH:
-        return text, "verified"
-    if mirror[1] != DECLARED_HASH:
-        raise ValueError("Review unknown firewall4 hash for the same source revision")
-    start, end = mirror.span(1)
-    return text[:start] + VERIFIED_HASH + text[end:], "corrected"
+def stage_archive(root):
+    data = ARCHIVE_PATH.read_bytes()
+    if hashlib.sha256(data).hexdigest() != VERIFIED_HASH:
+        raise ValueError("Bundled firewall4 archive SHA-256 mismatch")
+    destination = root / "dl" / SOURCE_ARCHIVE
+    if destination.exists():
+        if hashlib.sha256(destination.read_bytes()).hexdigest() != VERIFIED_HASH:
+            raise ValueError("firewall4 download cache SHA-256 mismatch")
+        return "reused"
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    temporary = destination.with_suffix(".zst.tmp")
+    temporary.write_bytes(data)
+    temporary.replace(destination)
+    return "staged"
 
 
 def install(root):
     path = root / PACKAGE
     original = path.read_bytes().decode("utf-8")
-    updated, state = corrected_recipe(original, root)
+    commit = assignment(original, "PKG_SOURCE_VERSION")[1]
+    mirror = assignment(original, "PKG_MIRROR_HASH")[1]
+    state = "unmodified"
+    if commit == SOURCE_COMMIT:
+        verify_recipe(original, root)
+        if mirror != VERIFIED_HASH:
+            raise ValueError("Review unknown firewall4 hash for the same source revision")
+        state = stage_archive(root)
     receipt = {
-        "source_commit": assignment(original, "PKG_SOURCE_VERSION")[1],
-        "declared_hash": assignment(original, "PKG_MIRROR_HASH")[1],
-        "effective_hash": assignment(updated, "PKG_MIRROR_HASH")[1],
+        "source_commit": commit,
+        "declared_hash": mirror,
+        "effective_hash": mirror,
         "state": state,
         "reviewed_commit": SOURCE_COMMIT,
         "reviewed_archive": SOURCE_ARCHIVE,
-        "recipe_sha256": hashlib.sha256(updated.encode("utf-8")).hexdigest(),
-        "reviewed_verification": "Two Linux CI archives and independent GNU-tar/zstd-1.5.7 reproduction",
+        "reviewed_archive_url": ARCHIVE_URL,
+        "reviewed_archive_sha256": VERIFIED_HASH,
+        "recipe_sha256": hashlib.sha256(original.encode("utf-8")).hexdigest(),
+        "reviewed_verification": "Official OpenWrt archive SHA-256 and file tree compared with the pinned Git revision",
     }
-    if updated != original:
-        path.write_bytes(updated.encode("utf-8"))
     (root / "FIREWALL4-SOURCE.json").write_text(
         json.dumps(receipt, indent=2) + "\n", encoding="utf-8", newline="\n")
     print(f"firewall4 source hash: {state}; {receipt['source_commit']}; {receipt['effective_hash']}")
