@@ -19,6 +19,8 @@ https://www.right.com.cn/forum/thread-8402269-1-1.html
 
 固件信息里的时间为编译开始的时间，方便核对上游源码提交时间。
 
+完整构建若仅在 `Release Firmware` 失败，任务仍标记为失败；CI 会尝试把已核验的发布文件保留为该次运行下的 `unpublished-<原发布标签>` Artifact，保留 3 天。下载后可用原标签及该次运行的提交补发，无需重新编译。补发前先检查同名 Release 是否已经创建或部分上传，不要覆盖或删除现有发布。正常发布、仅配置测试和编译失败均不会上传这份留档。
+
 MEDIATEK系列、QUALCOMMAX系列、ROCKCHIP系列、X86系列。
 
 # 目录简要说明：
