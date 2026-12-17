@@ -350,19 +350,25 @@ jobs:
           cp ./LUCI-UPNP-SOURCE.json ./upload/LUCI-UPNP-SOURCE.json
 
           if [[ $WRT_TEST != 'true' ]]; then
+            # packages/Packages.manifest indexes the feed, not the installed image.
+            mapfile -d '' -t manifests < <(find ./bin/targets/ -type d -name packages -prune -o \
+              -type f -name '*.manifest' ! -name 'Packages.manifest' -print0)
+            if (( ${#manifests[@]} == 0 )); then
+              echo "No firmware image manifest found under bin/targets" >&2
+              exit 1
+            fi
             if [[ "$WRT_REPO" == 'https://github.com/VIKINGYFY/immortalwrt.git' && "$WRT_BRANCH" == 'owrt' ]]; then
               cp ./FULLCONE-SOURCE.json ./upload/FULLCONE-SOURCE.json
               cp ./FIREWALL4-SOURCE.json ./upload/FIREWALL4-SOURCE.json
-              mapfile -t manifests < <(find ./bin/targets/ -type f -name '*.manifest')
-              test "${#manifests[@]}" -gt 0
               for manifest in "${manifests[@]}"; do
+                echo "Verifying firmware image manifest: $manifest"
                 python3 "$GITHUB_WORKSPACE/Scripts/owrt.py" manifest "$PWD" --manifest "$manifest"
               done
             fi
             test -s ./miniupnpd-nftables-backports.json
             cp ./miniupnpd-nftables-backports.json ./upload/MINIUPNPD-SOURCE.json
-            echo "WRT_KVER=$(find ./bin/targets/ -type f -name "*.manifest" -exec grep -oP '^kernel - \K[\d\.]+' {} \;)" >> $GITHUB_ENV
-            echo "WRT_LIST=$(find ./bin/targets/ -type f -name "*.manifest" -exec grep -oP '^luci-(app|theme)[^ ]*' {} \; | tr '\n' ' ')" >> $GITHUB_ENV
+            echo "WRT_KVER=$(grep -hoP '^kernel - \K[\d\.]+' "${manifests[@]}" | sort -u | paste -sd,)" >> "$GITHUB_ENV"
+            echo "WRT_LIST=$(grep -hoP '^luci-(app|theme)[^ ]*' "${manifests[@]}" | sort -u | tr '\n' ' ')" >> "$GITHUB_ENV"
 
             find ./bin/targets/ -iregex ".*\(buildinfo\|json\|sha256sums\|packages\)$" -exec rm -rf {} +
 
