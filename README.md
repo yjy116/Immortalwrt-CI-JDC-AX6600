@@ -93,6 +93,8 @@ USB 打印保留 `luci-app-usb-printer`、`p910nd` 和 `kmod-usb-printer`。上�
 
 链路聚合：上游 [e33b91d](https://github.com/immortalwrt/packages/commit/e33b91d7d0e47d646b9eabe930bfbfd885ba88ec) 用 netifd 原生 bonding 取代了旧的 `proto-bonding`；两种 UCI 格式不同。为保留已有 `option proto 'bonding'` 配置，本仓库在 `package/bonding` 原样保留上游最后一版 [fd26ec1](https://github.com/immortalwrt/packages/tree/fd26ec1b677fde6edde578f23c6ed202085471e3/net/bonding)，仍选择 `proto-bonding` 和 `kmod-bonding`。固件不自动转换旧的网络配置，新建聚合可使用 netifd 原生设备。不要让两个方案同时管理同一组端口。
 
+首启配置：OWRT [49de57e](https://github.com/VIKINGYFY/immortalwrt/commit/49de57ead66d05710200aab13e736775169de273) 移除了 `default-settings` 和 `default-settings-chn`。源码中缺少该包时，构建从 `compat/default-settings` 补入删除前的 [r30 配方和脚本](https://github.com/VIKINGYFY/immortalwrt/tree/ff1f5e951a6de4ad06dbbf09fe8f1e6934917b3f/package/emortal/default-settings)，保留中文环境、上海时区、NTP 和南京大学镜像设置。若上游恢复提供则直接使用上游包。无线默认值写入实际的 Router Tool 模板，兼容 `viking` 和 `emortal` 目录。
+
 ## Honk 与内置 Doona
 
 新增 [kenzok8/openwrt-honk](https://github.com/kenzok8/openwrt-honk) 的 `honk` 和 `luci-app-honk`，保留原有 DAE、DAED、daede 管理界面及其他插件。Doona 静态界面随 `luci-app-honk` 安装到 `/usr/share/doona`，不需要另装 `luci-app-doona`，也不额外启动面板服务。

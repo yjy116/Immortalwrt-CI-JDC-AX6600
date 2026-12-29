@@ -8,3 +8,4 @@ patches/honk/*.patch text eol=lf -whitespace
 package/bonding/Makefile text eol=lf -whitespace
 package/bonding/COPYING text eol=lf -whitespace
 package/bonding/files/** text eol=lf -whitespace
+compat/default-settings/** text eol=lf

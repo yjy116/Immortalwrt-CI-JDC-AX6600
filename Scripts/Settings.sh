@@ -34,9 +34,13 @@ elif [ -f "$WIFI_UC" ]; then
 	sed -i "s/encryption='.*'/encryption='psk2+ccmp'/g" $WIFI_UC
 fi
 
-ROUTER_TOOL="./package/emortal/luci-app-router-tool/root/etc/config/router-tool"
-if [ -f "$ROUTER_TOOL" ]; then
-	sed -i "s/ssid '.*'/ssid '$WRT_SSID'/g; s/key '.*'/key '$WRT_WORD'/g" "$ROUTER_TOOL"
+# OWRT prepares both defaults in owrt.py before defconfig.
+if ! uses_owrt_ppe; then
+	ROUTER_TOOL="./package/emortal/luci-app-router-tool/root/etc/config/router-tool"
+	if [ -f "$ROUTER_TOOL" ]; then
+		sed -i "s/ssid '.*'/ssid '$WRT_SSID'/g; s/key '.*'/key '$WRT_WORD'/g" "$ROUTER_TOOL"
+	fi
+	sed -i 's/mirrors.vsean.net\/openwrt/mirror.nju.edu.cn\/immortalwrt/g' ./package/emortal/default-settings/files/99-default-settings-chinese
 fi
 
 CFG_FILE="./package/base-files/files/bin/config_generate"
@@ -47,8 +51,6 @@ sed -i "s/hostname='.*'/hostname='$WRT_NAME'/g" $CFG_FILE
 
 vlmcsd_patches="./feeds/packages/net/vlmcsd/patches/"
 mkdir -p $vlmcsd_patches && cp -f ../patches/001-fix_compile_with_ccache.patch $vlmcsd_patches
-
-sed -i 's/mirrors.vsean.net\/openwrt/mirror.nju.edu.cn\/immortalwrt/g' ./package/emortal/default-settings/files/99-default-settings-chinese
 
 #配置文件修改
 echo "CONFIG_PACKAGE_luci=y" >> ./.config

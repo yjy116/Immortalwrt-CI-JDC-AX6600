@@ -39,7 +39,7 @@ for package in luci-app-gecoosac luci-app-mini-diskmanager \
   luci-app-vantage luci-theme-vantage luci-theme-argon luci-theme-aurora \
   luci-app-natmapt natmapt stuntman-client luci-app-netspeedtest \
   luci-app-netwizard luci-app-timecontrol luci-app-netmonitor \
-  proto-bonding kmod-bonding \
+  default-settings default-settings-chn proto-bonding kmod-bonding \
   printer-support kmod-usb-printer p910nd luci-app-usb-printer
 do
 	grep -Fq "CONFIG_PACKAGE_${package}=y" "$GENERAL" || {

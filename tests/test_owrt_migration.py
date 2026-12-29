@@ -1,5 +1,7 @@
 import importlib.util
 from pathlib import Path
+import secrets
+import shutil
 import tempfile
 import unittest
 
@@ -7,6 +9,65 @@ ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location("owrt", ROOT / "Scripts/owrt.py")
 owrt = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(owrt)
+
+
+class DefaultsTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.key = secrets.token_hex(8)
+        self.router = self.root / "package/viking/luci-app-router-tool/root/etc/config/router-tool"
+        self.router.parent.mkdir(parents=True)
+        self.router.write_text("config settings 'main'\nconfig wireless 'defaults'\n"
+                               "\toption ssid ''\n\toption key ''\n")
+        self.local = self.root / "package/default-settings"
+
+    def test_removed_provider_is_restored_with_both_first_boot_scripts(self):
+        for _ in range(2):
+            owrt.prepare_defaults(self.root, "Athena", self.key)
+        makefile = (self.local / "Makefile").read_text()
+        for name in ("default-settings", "default-settings-chn"):
+            self.assertIn(f"$(call BuildPackage,{name})", makefile)
+        self.assertIn("luci.main.lang", (self.local / "files/99-default-settings").read_text())
+        chinese = (self.local / "files/99-default-settings-chinese").read_text()
+        self.assertIn("Asia/Shanghai", chinese)
+        self.assertIn("https://mirror.nju.edu.cn/immortalwrt", chinese)
+        self.assertNotIn("mirrors.vsean.net", chinese)
+        self.assertIn("option ssid 'Athena'", self.router.read_text())
+        self.assertIn(f"option key '{self.key}'", self.router.read_text())
+
+    def test_native_provider_and_legacy_router_location_are_reused(self):
+        legacy = self.root / "package/emortal"
+        (self.root / "package/viking").rename(legacy)
+        provider = legacy / "default-settings"
+        shutil.copytree(ROOT / "compat/default-settings", provider)
+        owrt.prepare_defaults(self.root, "test & wifi", self.key)
+        self.assertFalse(self.local.exists())
+        config = legacy / "luci-app-router-tool/root/etc/config/router-tool"
+        self.assertIn("option ssid 'test & wifi'", config.read_text())
+        self.assertIn("mirror.nju.edu.cn", (provider / "files/99-default-settings-chinese").read_text())
+
+    def test_duplicate_provider_is_not_silently_overwritten(self):
+        for path in (self.local, self.root / "package/viking/default-settings"):
+            path.mkdir()
+            (path / "Makefile").touch()
+        with self.assertRaisesRegex(ValueError, "Multiple default-settings"):
+            owrt.prepare_defaults(self.root, "Athena", self.key)
+
+    def test_changed_mirror_requires_review_before_writing_defaults(self):
+        shutil.copytree(ROOT / "compat/default-settings", self.local)
+        script = self.local / "files/99-default-settings-chinese"
+        script.write_text('apk_mirror="https://different.example.org"\n')
+        original = self.router.read_bytes()
+        with self.assertRaisesRegex(ValueError, "APK mirror"):
+            owrt.prepare_defaults(self.root, "Athena", self.key)
+        self.assertEqual(original, self.router.read_bytes())
+
+    def test_unknown_router_template_does_not_silently_drop_wifi_settings(self):
+        self.router.write_text("config wireless 'defaults'\n\toption ssid ''\n")
+        with self.assertRaisesRegex(ValueError, "router-tool"):
+            owrt.prepare_defaults(self.root, "Athena", self.key)
 
 
 class MigrationTests(unittest.TestCase):
@@ -40,7 +101,8 @@ class MigrationTests(unittest.TestCase):
     def test_wifi_replaces_only_legacy_platform_options(self):
         owrt.prepare(self.root, "IPQ60XX-WIFI")
         config = self.config.read_text()
-        for package in ["luci-app-homeproxy", "luci-app-honk", "kmod-nss-wifi-drv", "sqm-scripts", "luci-app-sqm"]:
+        for package in ["luci-app-homeproxy", "luci-app-honk", "luci-app-router-tool",
+                        "kmod-nss-wifi-drv", "sqm-scripts", "luci-app-sqm"]:
             self.assertIn(f"CONFIG_PACKAGE_{package}=y\n", config)
         self.assertIn("CONFIG_ATH11K_NSS_WIFI=y\n", config)
         self.assertNotIn("CONFIG_IPQ_MEM_PROFILE", config)

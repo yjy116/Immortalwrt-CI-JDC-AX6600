@@ -2,8 +2,10 @@
 """Adapt the existing application configuration to the upstream OWRT data path."""
 
 import argparse
+import os
 from pathlib import Path
 import re
+import shutil
 
 TARGET = Path("target/linux/qualcommax")
 KERNEL_SIZE = "12288k"
@@ -14,8 +16,11 @@ WIFI_PACKAGE = re.compile(
     r"-?(?:wpad(?:-\S+)?|hostapd(?:-\S+)?|kmod-ath(?:10k|11k)?(?:-\S+)?|"
     r"kmod-mac80211|kmod-cfg80211|ath(?:10k|11k)-firmware-\S+|ipq-wifi-\S+|"
     r"wifi-scripts|wireless-regdb|iw|iwinfo)")
-PACKAGES = ("kmod-nss-wifi-drv", "nss-firmware", "luci-app-sqm", "sqm-scripts",
+PACKAGES = ("kmod-nss-wifi-drv", "nss-firmware", "luci-app-sqm", "sqm-scripts", "luci-app-router-tool",
             "qca-ppe-qos", "luci-app-qca-ppe-qos", "tc-full", "miniupnpd-nftables")
+DEFAULT_SETTINGS = Path(__file__).resolve().parents[1] / "compat/default-settings"
+UPSTREAM_MIRROR = "https://mirrors.vsean.net/openwrt"
+FIRMWARE_MIRROR = "https://mirror.nju.edu.cn/immortalwrt"
 PACKAGE_REPLACEMENTS = {"kmod-nft-fullcone": "fullconenat-sonic",
                         "kmod-usb-xhci": "kmod-usb-xhci-hcd"}
 AUDIO_PACKAGES = {"CONFIG_PACKAGE_kmod-sound-core", "CONFIG_PACKAGE_kmod-usb-audio"}
@@ -99,6 +104,49 @@ def remove_wifi_defaults(root):
         write(path, content)
 
 
+def default_settings_provider(packages):
+    providers = [path.parent for path in packages.rglob("default-settings/Makefile")]
+    if len(providers) > 1:
+        raise ValueError(f"Multiple default-settings providers: {providers}")
+    if providers:
+        return providers[0]
+    # VIKINGYFY/immortalwrt 49de57e removed both packages, not just the CHN variant.
+    print("OWRT: installing bundled default-settings r30 from ff1f5e9")
+    return shutil.copytree(DEFAULT_SETTINGS, packages / "default-settings")
+
+
+def router_defaults(config, ssid, key):
+    section = "config wireless 'defaults'"
+    if config.splitlines().count(section) != 1:
+        raise ValueError("Expected one wireless defaults section in router-tool")
+    before, body = config.split(section)
+    wireless, separator, after = body.partition("\nconfig ")
+    for name, value in (("ssid", ssid), ("key", key)):
+        if not value or "\n" in value or "\r" in value:
+            raise ValueError(f"Invalid router-tool {name}")
+        quoted = "'" + value.replace("'", "'\\''") + "'"
+        wireless, count = re.subn(rf"(?m)^([ \t]*option[ \t]+{name}[ \t]+).*$",
+                                  lambda m: m[1] + quoted, wireless)
+        if count != 1:
+            raise ValueError(f"Expected one router-tool wireless {name}, got {count}")
+    return before + section + wireless + separator + after
+
+
+def prepare_defaults(root, ssid, key):
+    packages = root / "package"
+    routers = list(packages.glob("*/luci-app-router-tool/root/etc/config/router-tool"))
+    if len(routers) != 1:
+        raise ValueError(f"Expected one router-tool template, got {routers}")
+    config = router_defaults(read(routers[0]), ssid, key)
+    provider = default_settings_provider(packages)
+    chinese = provider / "files/99-default-settings-chinese"
+    script = read(chinese).replace(UPSTREAM_MIRROR, FIRMWARE_MIRROR)
+    if f'apk_mirror="{FIRMWARE_MIRROR}"' not in script:
+        raise ValueError(f"Review changed APK mirror initialization in {chinese}")
+    write(chinese, script)
+    write(routers[0], config)
+
+
 def prepare(root, profile):
     if profile not in ("IPQ60XX-WIFI", "IPQ60XX-NOWIFI"):
         raise ValueError(f"Unsupported OWRT migration profile: {profile}")
@@ -160,6 +208,7 @@ def main():
     args = parser.parse_args()
     if args.command == "prepare":
         prepare(args.root, args.profile)
+        prepare_defaults(args.root, os.environ["WRT_SSID"], os.environ["WRT_WORD"])
     elif args.command == "verify":
         verify_packages(args.root)
     else:
