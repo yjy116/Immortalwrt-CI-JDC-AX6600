@@ -29,6 +29,8 @@ PKG_HASH:={HASH}
 """
 GATED_CORE = CORE_MAKE.replace("PKG_SOURCE:=", "ifneq ($(HONK_ASSET),)\nPKG_SOURCE:=", 1).replace(
     "PKG_HASH:=$(HONK_HASH)\n", "PKG_HASH:=$(HONK_HASH)\nelse\nPKG_SOURCE_URL:=\nendif\n", 1)
+STABLE_CORE = GATED_CORE.split("HONK_ASSET_ARMV7?=")[0] + (
+    "ifeq ($(ARCH),arm)\nHONK_ASSET:=$(HONK_ASSET_ARMV7)\nHONK_HASH:=$(HONK_HASH_ARMV7)\nendif\n")
 
 
 class MetadataTests(unittest.TestCase):
@@ -49,6 +51,30 @@ class MetadataTests(unittest.TestCase):
         self.assertEqual(honk_metadata(GATED_CORE, UI_MAKE, PINS), expected)
         indented = GATED_CORE.replace("\nPKG_SOURCE", "\n  PKG_SOURCE")
         self.assertEqual(honk_metadata(indented, UI_MAKE, PINS), expected)
+
+    def test_stable_and_legacy_cores_match_only_their_own_provenance(self):
+        stable = ["x86_64", "aarch64"]
+        legacy = [*stable, "armv7"]
+        for makefile, expected, other in ((STABLE_CORE, stable, legacy), (GATED_CORE, legacy, stable)):
+            with self.subTest(expected=expected):
+                assets = honk_metadata(makefile, UI_MAKE, PINS)["assets"]
+                self.assertEqual(set(assets), {*expected, "doona"})
+                core = {"repository": PINS["CORE_REPOSITORY"], "commit": CORE}
+                declared = assets.keys() - {"doona"}
+                verify_provenance({"core": {**core, "architectures": expected}}, PINS, declared)
+                with self.assertRaisesRegex(ValueError, "architecture mismatch"):
+                    verify_provenance({"core": {**core, "architectures": other}}, PINS, declared)
+
+    def test_partial_architecture_declarations_fail(self):
+        for prefix in ("HONK_HASH_ARMV7", "HONK_ASSET_ARMV7"):
+            core = "\n".join(line for line in CORE_MAKE.splitlines() if not line.startswith(prefix))
+            with self.subTest(missing=prefix), self.assertRaisesRegex(ValueError, prefix):
+                honk_metadata(core, UI_MAKE, PINS)
+
+    def test_missing_firmware_architecture_fails_even_with_other_valid_pairs(self):
+        core = "\n".join(line for line in CORE_MAKE.splitlines() if "_AARCH64" not in line)
+        with self.assertRaisesRegex(ValueError, "aarch64"):
+            honk_metadata(core, UI_MAKE, PINS)
 
     def test_unrecognized_url_override_is_not_ignored(self):
         for core in (
@@ -97,11 +123,14 @@ class MetadataTests(unittest.TestCase):
     def test_provenance_must_match_maintainer_core_and_architecture(self):
         valid = {"core": {"repository": PINS["CORE_REPOSITORY"],
                           "commit": CORE, "architectures": ["aarch64", "armv7", "x86_64"]}}
-        verify_provenance(valid, PINS)
+        architectures = set(valid["core"]["architectures"])
+        verify_provenance(valid, PINS, architectures)
         for update in ({"commit": "d" * 40}, {"architectures": ["x86_64"]},
+                       {"architectures": [*architectures, "aarch64"]},
+                       {"architectures": dict.fromkeys(architectures)},
                        {"repository": "https://example.invalid/core.git"}):
             with self.assertRaises(ValueError):
-                verify_provenance({"core": {**valid["core"], **update}}, PINS)
+                verify_provenance({"core": {**valid["core"], **update}}, PINS, architectures)
 
     def test_daede_rejects_missing_or_mismatched_source_pins(self):
         pins = {"DAE_VERSION": "2026.10.30", "DAED_VERSION": "2026.10.30"}

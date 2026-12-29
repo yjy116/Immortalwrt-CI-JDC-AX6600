@@ -7,8 +7,10 @@ import subprocess
 from pathlib import Path
 
 from honk_boot import BOOT_VIEW
-from proxy_metadata import (REPOSITORIES, checked_commit, checked_hash, daede_metadata,
+from proxy_metadata import (HONK_TARGET, REPOSITORIES, checked_commit, checked_hash, daede_metadata,
                             honk_metadata, honk_release_asset, pins_values, require, verify_provenance)
+
+HONK_DOWNLOADS = (HONK_TARGET, "doona")
 
 
 def run(*args):
@@ -69,7 +71,7 @@ def honk_release(source, metadata, pins):
     destination = source / "honk/generated-provenance.json"
     download_verified(destination, asset)
     provenance = json.loads(destination.read_text(encoding="utf-8"))
-    verify_provenance(provenance, pins)
+    verify_provenance(provenance, pins, bound.keys() - {"doona"})
     return {"assets": bound, "provenance": {
         "asset": asset, "release_id": release["id"], "content": provenance}}
 
@@ -122,7 +124,7 @@ def verified_receipt(source):
 def fetch_honk_downloads(source, downloads):
     receipt = verified_receipt(source)
     downloads.mkdir(parents=True, exist_ok=True)
-    for name in ("aarch64", "doona"):
+    for name in HONK_DOWNLOADS:
         asset = receipt["assets"][name]
         destination = downloads / asset["name"]
         if destination.exists():
@@ -135,10 +137,11 @@ def fetch_honk_downloads(source, downloads):
 def verify_downloads(source, downloads):
     receipt = verified_receipt(source)
     # This firmware is AArch64; other core architectures remain pinned in the receipt.
-    for name, asset in receipt["assets"].items():
-        if name not in ("x86_64", "armv7"):
-            verify_file(downloads / asset["name"], asset["sha256"])
-            print(f"Verified {name}: {asset['name']}")
+    names = HONK_DOWNLOADS if receipt["packaging_repository"] == REPOSITORIES["honk"] else receipt["assets"]
+    for name in names:
+        asset = receipt["assets"][name]
+        verify_file(downloads / asset["name"], asset["sha256"])
+        print(f"Verified {name}: {asset['name']}")
 
 
 def main():

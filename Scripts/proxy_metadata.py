@@ -5,7 +5,9 @@ REPOSITORIES = {
     "daede": "https://github.com/kenzok8/openwrt-daede.git",
     "honk": "https://github.com/kenzok8/openwrt-honk.git",
 }
-ARCHITECTURES = ("aarch64", "x86_64", "armv7")
+HONK_TARGET = "aarch64"
+HONK_ARCH_DECLARATION = re.compile(
+    r"^[ \t]*HONK_(?:ASSET|HASH)_([A-Z0-9_]+)[ \t]*[?:+]?=", re.M)
 HONK_DOWNLOAD_GATE = re.compile(
     r"^[ \t]*ifneq[ \t]+\(\$\(HONK_ASSET\),[ \t]*\)[ \t]*\n"
     r"(?:[ \t]*PKG_(?:SOURCE|SOURCE_URL|HASH)[ \t]*[?:]?=[^\n]*\n){3}"
@@ -82,8 +84,13 @@ def honk_core_assets(text, pins, base):
     require(assignment(text, "PKG_HASH") == "$(HONK_HASH)", "Unknown Honk hash selector")
     require(assignment(text, "PKG_SOURCE_URL").rstrip("/") == "$(HONK_SOURCE_URL)",
             "Unknown Honk source URL")
+    # Stable releases may retain selectors for retired cores. Only declarations
+    # count, and either half of a declaration requires the other half below.
+    architectures = {suffix.lower() for suffix in HONK_ARCH_DECLARATION.findall(text)}
+    require(HONK_TARGET in architectures, f"Missing Honk firmware architecture: {HONK_TARGET}")
+    require("doona" not in architectures, "Honk architecture conflicts with Doona archive")
     result = {}
-    for arch in ARCHITECTURES:
+    for arch in sorted(architectures):
         name = assignment(text, "HONK_ASSET_" + arch.upper())
         name = name.replace("$(CORE_COMMIT)", pins["CORE_COMMIT"])
         require(name == f"honk-core-{pins['CORE_COMMIT']}-{arch}.tar.gz", "Core archive mismatch")
@@ -128,8 +135,11 @@ def daede_metadata(makefiles, pins):
             "versions": {name: package_version(text) for name, text in makefiles.items()}}
 
 
-def verify_provenance(provenance, pins):
+def verify_provenance(provenance, pins, architectures):
     core = provenance.get("core", {})
     require(core.get("commit") == pins["CORE_COMMIT"], "Provenance core commit mismatch")
     require(core.get("repository") == pins["CORE_REPOSITORY"], "Provenance repository mismatch")
-    require(set(core.get("architectures", [])) == set(ARCHITECTURES), "Provenance architecture mismatch")
+    published = core.get("architectures")
+    require(isinstance(published, list) and all(isinstance(name, str) for name in published)
+            and sorted(published) == sorted(architectures),
+            f"Provenance architecture mismatch: expected {sorted(architectures)}, got {published!r}")

@@ -162,7 +162,9 @@ class DownloadTests(unittest.TestCase):
         (source / "ci").mkdir()
         (source / "honk").mkdir()
         (source / "honk/generated-provenance.json").write_bytes(PAYLOAD)
-        receipt = {"assets": {"aarch64": self.asset(), "doona": self.asset("doona.tar.gz")},
+        receipt = {"packaging_repository": proxy_metadata.REPOSITORIES["honk"],
+                   "assets": {"aarch64": self.asset(), "doona": self.asset("doona.tar.gz"),
+                              "riscv64": self.asset("other-core.tar.gz")},
                    "provenance": {"asset": self.asset()},
                    "files_sha256": proxy_sources.tracked_hashes(source)}
         (source / "ci/PROXY-SOURCE.json").write_text(json.dumps(receipt), encoding="utf-8")
@@ -176,7 +178,10 @@ class DownloadTests(unittest.TestCase):
             self.assertEqual((downloads / name).read_bytes(), PAYLOAD)
         proxy_sources.fetch_honk_downloads(source, downloads)
         self.assertEqual(len(self.server.requests), 2)
+        proxy_sources.verify_downloads(source, downloads)
         (downloads / "core.tar.gz").write_bytes(b"corrupt cached file")
+        with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+            proxy_sources.verify_downloads(source, downloads)
         with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
             proxy_sources.fetch_honk_downloads(source, downloads)
         self.assertEqual(len(self.server.requests), 2)

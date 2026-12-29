@@ -44,13 +44,16 @@ class HonkIntegration(unittest.TestCase):
 
     def test_pinned_core_and_doona_metadata(self):
         metadata = receipt()
-        for arch in ("aarch64", "x86_64", "armv7"):
-            asset = metadata["assets"][arch]
-            self.assertRegex(asset["sha256"], r"^[a-f0-9]{64}$")
-            self.assertIn(metadata["pins"]["CORE_COMMIT"], asset["name"])
         provenance = json.loads(read("honk/generated-provenance.json"))
         self.assertEqual(provenance["core"]["commit"], metadata["pins"]["CORE_COMMIT"])
-        self.assertIn("aarch64", provenance["core"]["architectures"])
+        architectures = provenance["core"]["architectures"]
+        self.assertIn("aarch64", architectures)
+        self.assertCountEqual(metadata["assets"], [*architectures, "doona"])
+        self.assertEqual(metadata["assets"]["doona"]["name"], metadata["pins"]["DOONA_ARCHIVE"])
+        for arch in architectures:
+            asset = metadata["assets"][arch]
+            self.assertRegex(asset["sha256"], r"^[a-f0-9]{64}$")
+            self.assertEqual(asset["name"], f"honk-core-{metadata['pins']['CORE_COMMIT']}-{arch}.tar.gz")
 
     def test_boot_view_is_bound_to_the_verified_source_receipt(self):
         digest = hashlib.sha256((SOURCE / BOOT_VIEW).read_bytes()).hexdigest()
